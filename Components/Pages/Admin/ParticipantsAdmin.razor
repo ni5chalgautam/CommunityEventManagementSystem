@@ -1,0 +1,238 @@
+﻿@page "/admin/participants"
+@attribute [Authorize(Policy = "AdminOnly")]
+@rendermode RenderMode.InteractiveServer
+
+@inject ParticipantService ParticipantService
+
+<div class="container py-3">
+
+    @if (!string.IsNullOrWhiteSpace(_message))
+    {
+        <div class="alert @(_isError ? "alert-danger" : "alert-success") mb-3">
+            @_message
+        </div>
+    }
+
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div>
+            <h2 class="mb-1">Participant Management</h2>
+            <p class="text-muted mb-0">
+                Add, update, and manage participants for your community events.
+            </p>
+        </div>
+    </div>
+
+    <div class="row g-4">
+
+        <!-- ADD / EDIT PARTICIPANT -->
+        <div class="col-12 col-lg-4">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-header bg-primary text-white">
+                    <strong>@(_editing ? "Edit Participant" : "Add Participant")</strong>
+                </div>
+                <div class="card-body">
+                    <EditForm Model="_model" OnValidSubmit="Save" FormName="ParticipantAdminForm">
+                        <DataAnnotationsValidator />
+                        <ValidationSummary class="text-danger mb-2" />
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Full Name</label>
+                            <InputText class="form-control" @bind-Value="_model.FullName" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Date of Birth</label>
+                            <InputDate class="form-control" @bind-Value="_dobTemp" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Phone Number</label>
+                            <InputText class="form-control" @bind-Value="_model.PhoneNumber" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Email</label>
+                            <InputText class="form-control" @bind-Value="_model.Email" />
+                        </div>
+
+                        <div class="d-flex flex-wrap gap-2 mt-2">
+                            <button class="btn btn-primary" type="submit">
+                                @(_editing ? "Update Participant" : "Save Participant")
+                            </button>
+
+                            <button type="button"
+                                    class="btn btn-outline-secondary"
+                                    @onclick="Reset">
+                                Clear / New
+                            </button>
+                        </div>
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+
+        <!-- PARTICIPANTS LIST -->
+        <div class="col-12 col-lg-8">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-header bg-light">
+                    <strong>Participants List</strong>
+                </div>
+                <div class="card-body">
+
+                    @if (_items is null)
+                    {
+                        <p class="text-muted mb-0">Loading participants...</p>
+                    }
+                    else if (!_items.Any())
+                    {
+                        <p class="text-muted mb-0">
+                            No participants found. Use the form on the left to add one.
+                        </p>
+                    }
+                    else
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-hover table-sm align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Name</th>
+                                        <th>DOB</th>
+                                        <th>Phone</th>
+                                        <th>Email</th>
+                                        <th style="width: 170px;" class="text-end">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var p in _items)
+                                    {
+                                        <tr>
+                                            <td class="fw-semibold">@p.FullName</td>
+                                            <td>@p.DateOfBirth.ToString("yyyy-MM-dd")</td>
+                                            <td>@p.PhoneNumber</td>
+                                            <td>@p.Email</td>
+                                            <td class="text-end">
+                                                <div class="d-inline-flex justify-content-end align-items-center gap-2">
+                                                <button class="btn btn-outline-primary btn-sm me-1"
+                                                        @onclick="() => Edit(p.Id)">
+                                                    Edit
+                                                </button>
+                                                <button class="btn btn-outline-danger btn-sm"
+                                                        @onclick="() => Delete(p.Id)">
+                                                    Delete
+                                                </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+@code {
+    private List<Participant>? _items;
+
+    private Participant _model = new();
+    private DateTime _dobTemp = new DateTime(2025, 1, 1); // yyyy, mm, dd
+
+    private bool _editing;
+    private string _message = "";
+    private bool _isError = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Reload();
+        Reset();
+    }
+
+    private async Task Reload()
+    {
+        _items = await ParticipantService.GetAllAsync();
+    }
+
+    private async Task Save()
+    {
+        try
+        {
+            _message = "";
+            _isError = false;
+
+            // Copy DOB into model (Participant.DateOfBirth is DateOnly)
+            _model.DateOfBirth = DateOnly.FromDateTime(_dobTemp.Date);
+
+            if (_editing)
+            {
+                await ParticipantService.UpdateAsync(_model);
+            }
+            else
+            {
+                await ParticipantService.AddAsync(_model);
+            }
+
+            _message = "Saved successfully.";
+            Reset();
+            await Reload();
+        }
+        catch (Exception ex)
+        {
+            _message = ex.Message;
+            _isError = true;
+        }
+    }
+
+    private async Task Edit(int id)
+    {
+        _message = "";
+        _isError = false;
+
+        var p = await ParticipantService.GetByIdAsync(id);
+        if (p is null) return;
+
+        _model = new Participant
+        {
+            Id = p.Id,
+            FullName = p.FullName,
+            Email = p.Email,
+            PhoneNumber = p.PhoneNumber,
+            DateOfBirth = p.DateOfBirth
+        };
+
+        _dobTemp = new DateTime(p.DateOfBirth.Year, p.DateOfBirth.Month, p.DateOfBirth.Day);
+        _editing = true;
+    }
+
+    private async Task Delete(int id)
+    {
+        try
+        {
+            _message = "";
+            _isError = false;
+
+            var ok = await ParticipantService.DeleteAsync(id);
+            _message = ok
+                ? "Participant deleted successfully."
+                : "Cannot delete. Participant has existing registrations.";
+
+            await Reload();
+        }
+        catch (Exception ex)
+        {
+            _message = ex.Message;
+            _isError = true;
+        }
+    }
+
+    private void Reset()
+    {
+        _model = new Participant();
+        _dobTemp = new DateTime(2025, 1, 1);
+        _editing = false;
+    }
+}

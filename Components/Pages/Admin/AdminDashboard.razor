@@ -1,0 +1,126 @@
+﻿@page "/admin"
+@attribute [Authorize(Policy = "AdminOnly")]
+@inject RegistrationService RegistrationService
+
+<div class="container py-4 admin-dashboard">
+
+    <!-- Header -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+        <div>
+            <h1 class="mb-1">Admin Dashboard</h1>
+            <p class="lead mb-0 text-muted">
+                Manage your community events, participants, venues, and approvals.
+            </p>
+        </div>
+
+        @if (_pendingCount >= 0)
+        {
+            <div>
+                <span class="badge px-3 py-2 fs-6 @( _pendingCount > 0 ? "bg-danger" : "bg-success")">
+                    Pending Requests: @_pendingCount
+                </span>
+            </div>
+        }
+    </div>
+
+    <!-- Info / Recommended order -->
+    <div class="alert alert-info mb-4">
+        <strong>Tip:</strong> For new setups, we recommend this order:
+        <span class="badge bg-primary ms-2">1. Activities</span>
+        <span class="badge bg-secondary ms-1">2. Venues</span>
+        <span class="badge bg-success ms-1">3. Events</span>
+        <span class="badge bg-info ms-1 text-dark">4. Participants</span>
+        <span class="badge bg-warning text-dark ms-1">5. Approvals</span>
+    </div>
+
+    <!-- ADMIN OPTIONS -->
+    <div class="row g-4">
+
+        <!-- Activities -->
+        <div class="col-12 col-md-6 col-xl-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body d-flex flex-column">
+                    <h5 class="card-title mb-2">Manage Activities</h5>
+                    <p class="card-text text-muted flex-grow-1">
+                        Create and maintain the list of activities that events can use.
+                    </p>
+                    <a class="btn btn-outline-primary w-100 mt-2" href="/admin/activities">
+                        Go to Activities
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Venues -->
+        <div class="col-12 col-md-6 col-xl-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body d-flex flex-column">
+                    <h5 class="card-title mb-2">Manage Venues</h5>
+                    <p class="card-text text-muted flex-grow-1">
+                        Add and update venues where community events will take place.
+                    </p>
+                    <a class="btn btn-outline-secondary w-100 mt-2" href="/admin/venues">
+                        Go to Venues
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Events -->
+        <div class="col-12 col-md-6 col-xl-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body d-flex flex-column">
+                    <h5 class="card-title mb-2">Manage Events</h5>
+                    <p class="card-text text-muted flex-grow-1">
+                        Create new events by assigning activities and venues.
+                    </p>
+                    <a class="btn btn-success w-100 mt-2" href="/admin/events">
+                        Go to Events
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Participants -->
+        <div class="col-12 col-md-6 col-xl-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body d-flex flex-column">
+                    <h5 class="card-title mb-2">Manage Participants</h5>
+                    <p class="card-text text-muted flex-grow-1">
+                        Add, edit, or view participants registered for events.
+                    </p>
+                    <a class="btn btn-info w-100 mt-2 text-white" href="/admin/participants">
+                        Go to Participants
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Approvals -->
+        <div class="col-12 col-md-6 col-xl-4">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body d-flex flex-column">
+                    <h5 class="card-title mb-2">Approvals</h5>
+                    <p class="card-text text-muted flex-grow-1">
+                        Review and approve or decline registration requests.
+                    </p>
+                    <a class="btn w-100 mt-2 @( _pendingCount > 0 ? "btn-danger" : "btn-outline-success")"
+                       href="/admin/approvals">
+                        Approve / Decline
+                    </a>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+@code {
+    private int _pendingCount = -1;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var pending = await RegistrationService.GetPendingRequestsAsync();
+        _pendingCount = pending.Count;
+    }
+}

@@ -1,0 +1,207 @@
+﻿@page "/admin/activities"
+@attribute [Authorize(Policy = "AdminOnly")]
+@inject ActivityService ActivityService
+
+<div class="container py-3">
+
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div>
+            <h2 class="mb-1">Activity Management</h2>
+            <p class="text-muted mb-0">Create and manage activities for your community events.</p>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(_message))
+    {
+        <div class="alert @AlertCss mb-3">
+            @_message
+        </div>
+    }
+
+    <div class="row g-4">
+
+        <!-- ADD / EDIT ACTIVITY -->
+        <div class="col-12 col-lg-4">
+            <div class="card shadow-sm border-0 h-100">
+                <div class="card-header bg-primary text-white">
+                    <strong>@(_editing ? "Edit Activity" : "Add Activity")</strong>
+                </div>
+                <div class="card-body">
+                    <EditForm Model="_model" OnValidSubmit="Save">
+                        <DataAnnotationsValidator />
+                        <ValidationSummary class="text-danger mb-2" />
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Activity Name</label>
+                            <InputText class="form-control" @bind-Value="_model.Name" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Description</label>
+                            <InputTextArea class="form-control" rows="3" @bind-Value="_model.Description" />
+                        </div>
+
+                        <div class="d-flex flex-wrap gap-2">
+                            <button class="btn btn-primary">
+                                @(_editing ? "Update Activity" : "Save Activity")
+                            </button>
+
+                            <button type="button" class="btn btn-outline-secondary" @onclick="Reset">
+                                Clear / New
+                            </button>
+                        </div>
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+
+        <!-- ACTIVITY LIST -->
+        <div class="col-12 col-lg-8">
+            <div class="card shadow-sm border-0">
+                <div class="card-header bg-light">
+                    <strong>Activities List</strong>
+                </div>
+                <div class="card-body">
+
+                    @if (_items is null)
+                    {
+                        <p class="text-muted mb-0">Loading activities...</p>
+                    }
+                    else if (!_items.Any())
+                    {
+                        <p class="text-muted mb-0">No activities found. Add a new activity on the left.</p>
+                    }
+                    else
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-hover table-sm align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th style="width:25%;">Name</th>
+                                        <th>Description</th>
+                                        <th style="width:170px;" class="text-end">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var a in _items)
+                                    {
+                                        <tr>
+                                            <td class="fw-semibold">@a.Name</td>
+                                            <td>@a.Description</td>
+
+                                            <td class="text-end">
+                                                <div class="d-inline-flex justify-content-end align-items-center gap-2">
+                                                    <button class="btn btn-outline-primary btn-sm"
+                                                            title="Edit"
+                                                            @onclick="() => Edit(a.Id)">
+                                                        Edit
+                                                    </button>
+
+                                                    <button class="btn btn-outline-danger btn-sm"
+                                                            title="Delete"
+                                                            @onclick="() => Delete(a.Id)">
+                                                        Delete
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+@code {
+
+    private List<Activity>? _items;
+    private Activity _model = new();
+    private bool _editing = false;
+    private string _message = "";
+
+    // decide alert color based on message
+    private string AlertCss =>
+        string.IsNullOrWhiteSpace(_message)
+            ? "alert-info"
+            : (_message.Contains("cannot", StringComparison.OrdinalIgnoreCase)
+               || _message.Contains("error", StringComparison.OrdinalIgnoreCase)
+               || _message.Contains("failed", StringComparison.OrdinalIgnoreCase))
+                ? "alert-danger"
+                : "alert-success";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        _items = await ActivityService.GetAllAsync();
+    }
+
+    private async Task Save()
+    {
+        try
+        {
+            _message = "";
+
+            if (_editing)
+                await ActivityService.UpdateAsync(_model);
+            else
+                await ActivityService.AddAsync(_model);
+
+            _message = "Activity saved successfully.";
+            Reset();
+            await LoadData();
+        }
+        catch (Exception ex)
+        {
+            _message = ex.Message;
+        }
+    }
+
+    private async Task Edit(int id)
+    {
+        var item = await ActivityService.GetByIdAsync(id);
+        if (item == null) return;
+
+        _model = new Activity
+        {
+            Id = item.Id,
+            Name = item.Name,
+            Description = item.Description
+        };
+
+        _editing = true;
+        _message = $"Editing activity: {item.Name}";
+    }
+
+    private async Task Delete(int id)
+    {
+        try
+        {
+            var success = await ActivityService.DeleteAsync(id);
+            _message = success
+                ? "Activity deleted successfully."
+                : "This activity is in use and cannot be deleted.";
+
+            await LoadData();
+        }
+        catch (Exception ex)
+        {
+            _message = ex.Message;
+        }
+    }
+
+    private void Reset()
+    {
+        _model = new Activity();
+        _editing = false;
+    }
+}

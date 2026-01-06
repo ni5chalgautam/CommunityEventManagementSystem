@@ -1,0 +1,108 @@
+﻿@page "/events"
+@inject EventService EventService
+
+<div class="container py-4">
+
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div>
+            <h2 class="mb-1">Upcoming Events</h2>
+            <p class="text-muted mb-0">
+                Browse community events and register for the ones that interest you.
+            </p>
+        </div>
+    </div>
+
+    @if (_events is null)
+    {
+        <div class="text-center py-5">
+            <div class="spinner-border" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+            <p class="text-muted mt-3 mb-0">Loading events...</p>
+        </div>
+    }
+    else if (_events.Count == 0)
+    {
+        <div class="alert alert-warning">
+            No events available at the moment. Please check back later.
+        </div>
+    }
+    else
+    {
+        <div class="row g-4">
+            @foreach (var ev in _events)
+            {
+                var localStart = ev.StartDateTime.ToLocalTime();
+                var localEnd = ev.EndDateTime.ToLocalTime();
+                var status = GetEventStatus(ev);
+
+                <div class="col-12 col-lg-6">
+                    <div class="card shadow-sm border-0 h-100">
+                        <div class="card-body d-flex flex-column">
+
+                            <div class="d-flex justify-content-between align-items-start mb-2">
+                                <h5 class="card-title mb-0">@ev.Title</h5>
+                                <span class="badge @GetStatusBadgeClass(status)">
+                                    @status
+                                </span>
+                            </div>
+
+                            <p class="mb-1 small text-muted">
+                                <strong>Starts:</strong> @localStart
+                            </p>
+                            <p class="mb-2 small text-muted">
+                                <strong>Ends:</strong> @localEnd
+                            </p>
+
+                            <p class="mb-2">
+                                <strong>Venue:</strong>
+                                <span class="text-muted">
+                                    @ev.Venue?.Name
+                                </span>
+                            </p>
+
+                            <p class="card-text text-muted flex-grow-1">
+                                @ev.Description
+                            </p>
+
+                            <div class="mt-3">
+                                <a class="btn btn-primary"
+                                   href="@($"/events/{ev.Id}")">
+                                    See Details & Register
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private List<Event>? _events;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _events = await EventService.GetAllPublicAsync();
+    }
+
+    private string GetEventStatus(Event ev)
+    {
+        var now = DateTime.UtcNow;
+        if (ev.StartDateTime > now)
+            return "Upcoming";
+        if (ev.EndDateTime < now)
+            return "Past";
+        return "Ongoing";
+    }
+
+    private string GetStatusBadgeClass(string status) =>
+        status switch
+        {
+            "Upcoming" => "bg-success",
+            "Ongoing" => "bg-info text-dark",
+            "Past" => "bg-secondary",
+            _ => "bg-light text-dark"
+        };
+}

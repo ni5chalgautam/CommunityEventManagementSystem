@@ -1,0 +1,158 @@
+﻿@page "/admin/approvals"
+@attribute [Authorize(Policy = "AdminOnly")]
+@inject RegistrationService RegistrationService
+
+<div class="container py-3">
+
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <div>
+            <h2 class="mb-1">Pending Approvals</h2>
+            <p class="text-muted mb-0">Review and approve or decline event registration requests.</p>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(_message))
+    {
+        <div class="alert @AlertCss mb-3">
+            @_message
+        </div>
+    }
+
+    <div class="card shadow-sm border-0">
+        <div class="card-body">
+
+            @if (_pending is null)
+            {
+                <p class="text-muted mb-0">Loading pending requests...</p>
+            }
+            else if (_pending.Count == 0)
+            {
+                <div class="alert alert-secondary mb-0">
+                    🎉 No pending approval requests at the moment.
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Requested</th>
+                                <th>Type</th>
+                                <th>Event</th>
+                                <th>Participant</th>
+                                <th>Status</th>
+                                <th style="width: 300px;" class="text-end">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var r in _pending)
+                            {
+                                <tr>
+                                    <td>@r.RequestedAtUtc.ToLocalTime()</td>
+
+                                    <td>
+                                        <span class="badge bg-info text-dark">
+                                            @r.RequestType
+                                        </span>
+                                    </td>
+
+                                    <td class="fw-semibold">
+                                        @r.Event?.Title
+                                    </td>
+
+                                    <td>
+                                        @r.Participant?.FullName
+                                        <div class="small text-muted">
+                                            @r.Participant?.Email
+                                        </div>
+                                    </td>
+
+                                    <td>
+                                        <span class="badge bg-warning text-dark">
+                                            @r.Status
+                                        </span>
+                                    </td>
+
+                                    <td class="text-end">
+                                        <div class="mb-2">
+                                            <input class="form-control form-control-sm"
+                                                   placeholder="Admin notes (optional)"
+                                                   @bind="_notes[r.Id]" />
+                                        </div>
+
+                                        <div class="d-inline-flex justify-content-end align-items-center gap-2">
+                                            <button class="btn btn-success btn-sm"
+                                                    @onclick="() => Approve(r.Id)">
+                                                Approve
+                                            </button>
+
+                                            <button class="btn btn-outline-danger btn-sm"
+                                                    @onclick="() => Decline(r.Id)">
+                                                Decline
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+        </div>
+    </div>
+
+</div>
+
+@code {
+    private List<EventRegistration>? _pending;
+    private string _message = "";
+    private Dictionary<int, string> _notes = new();
+
+    private string AlertCss =>
+        string.IsNullOrWhiteSpace(_message)
+            ? "alert-info"
+            : (_message.Contains("Declined") ? "alert-danger" : "alert-success");
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Reload();
+    }
+
+    private async Task Reload()
+    {
+        _pending = await RegistrationService.GetPendingRequestsAsync();
+        _notes = _pending.ToDictionary(x => x.Id, _ => "");
+    }
+
+    private async Task Approve(int id)
+    {
+        try
+        {
+            _message = "";
+            await RegistrationService.ApproveAsync(id, _notes.GetValueOrDefault(id, ""));
+            _message = "Request approved successfully.";
+            await Reload();
+        }
+        catch (Exception ex)
+        {
+            _message = ex.Message;
+        }
+    }
+
+    private async Task Decline(int id)
+    {
+        try
+        {
+            _message = "";
+            await RegistrationService.DeclineAsync(id, _notes.GetValueOrDefault(id, ""));
+            _message = "Request declined.";
+            await Reload();
+        }
+        catch (Exception ex)
+        {
+            _message = ex.Message;
+        }
+    }
+}

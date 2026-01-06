@@ -1,0 +1,356 @@
+﻿@page "/events/{EventId:int}"
+@rendermode RenderMode.InteractiveServer
+
+@inject EventService EventService
+@inject ParticipantService ParticipantService
+@inject RegistrationService RegistrationService
+
+@if (_event is null)
+{
+    <div class="container py-5 text-center">
+        <div class="spinner-border" role="status">
+            <span class="visually-hidden">Loading...</span>
+        </div>
+        <p class="text-muted mt-3 mb-0">Loading event details...</p>
+    </div>
+}
+else
+{
+    <div class="container py-4">
+
+        <!-- EVENT HEADER -->
+        <div class="mb-4">
+            <h2 class="fw-bold mb-1">@_event.Title</h2>
+            <div class="d-flex flex-wrap gap-2 align-items-center text-muted small">
+
+                <span class="badge bg-primary">
+                    Starts: @_event.StartDateTime.ToLocalTime()
+                </span>
+
+                <span class="badge bg-secondary">
+                    Ends: @_event.EndDateTime.ToLocalTime()
+                </span>
+
+                <span class="badge bg-info text-dark">
+                    Capacity: @_event.Capacity
+                </span>
+
+                <span class="badge bg-success">
+                    Attendees: @_approvedCount
+                </span>
+
+            </div>
+        </div>
+
+        <div class="row g-4">
+
+            <!-- EVENT DETAILS -->
+            <div class="col-12 col-lg-5">
+                <div class="card shadow-sm border-0 h-100">
+                    <div class="card-header bg-light">
+                        <strong>Event Details</strong>
+                    </div>
+                    <div class="card-body">
+
+                        <p class="mb-2 fw-semibold">Activities</p>
+
+                        @if (_event.EventActivities is not null &&
+                                            _event.EventActivities.Any(x => x.Activity is not null))
+                        {
+                            <div class="d-flex flex-wrap gap-2 mb-3">
+                                @foreach (var a in _event.EventActivities
+                                                        .Select(x => x.Activity?.Name)
+                                                        .Where(x => x is not null))
+                                {
+                                    <span class="badge bg-outline border text-dark px-3 py-2">
+                                        @a
+                                    </span>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <p class="text-muted">No activities listed for this event.</p>
+                        }
+
+                        <div class="mb-2">
+                            <strong>Venue:</strong>
+                            <div>
+                                @_event.Venue?.Name
+                                <div class="text-muted small">
+                                    @_event.Venue?.Address
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="mb-2">
+                            <strong>Schedule:</strong>
+                            <div class="small text-muted">
+                                From @_event.StartDateTime.ToLocalTime() <br />
+                                To @_event.EndDateTime.ToLocalTime()
+                            </div>
+                        </div>
+
+                        <div class="mb-2">
+                            <strong>Capacity:</strong>
+                            <span class="text-muted">@_event.Capacity</span>
+                        </div>
+
+                        <div class="mt-3">
+                            <strong>Description</strong>
+                            <p class="mt-1 mb-0 text-muted">
+                                @_event.Description
+                            </p>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+
+            <!-- REGISTRATION PANEL -->
+            <div class="col-12 col-lg-7">
+                <div class="card shadow-sm border-0 h-100">
+                    <div class="card-header bg-primary text-white">
+                        <strong>Register for this event</strong>
+                    </div>
+                    <div class="card-body">
+
+                        @if (!string.IsNullOrWhiteSpace(_registerMessage))
+                        {
+                            <div class="alert alert-info mb-3">
+                                @_registerMessage
+                            </div>
+                        }
+
+                        <!-- EXISTING PARTICIPANT -->
+                        <div class="mb-3">
+                            <h5 class="mb-2">Use an existing participant</h5>
+                            <p class="small text-muted mb-2">
+                                Search by name or email if you’ve registered for previous events.
+                            </p>
+
+                            <div class="input-group mb-2">
+                                <input class="form-control"
+                                       placeholder="Type name or email to search"
+                                       @bind="_search" />
+                                <button class="btn btn-outline-secondary"
+                                        type="button"
+                                        @onclick="SearchParticipants">
+                                    Search
+                                </button>
+                            </div>
+
+                            @if (_searchResults is not null && _searchResults.Count > 0)
+                            {
+                                <div class="mb-3">
+                                    <label class="form-label">Select existing participant</label>
+                                    <select class="form-select" @bind="_selectedParticipantId">
+                                        <option value="0">-- Select --</option>
+                                        @foreach (var p in _searchResults)
+                                        {
+                                            <option value="@p.Id">@p.FullName (@p.Email)</option>
+                                        }
+                                    </select>
+
+                                    <button class="btn btn-success mt-2"
+                                            type="button"
+                                            @onclick="RequestRegistrationExisting">
+                                        Request Registration
+                                    </button>
+                                </div>
+                            }
+                            else if (!string.IsNullOrWhiteSpace(_search))
+                            {
+                                <p class="small text-muted">
+                                    No participants found for "@_search".
+                                </p>
+                            }
+                        </div>
+
+                        <hr class="my-3" />
+
+                        <!-- NEW PARTICIPANT -->
+                        <div class="mb-3">
+                            <h5 class="mb-2">Or create a new participant</h5>
+                            <p class="small text-muted mb-3">
+                                Fill in your details below to request registration for this event.
+                            </p>
+
+                            <EditForm Model="_newParticipant"
+                                      OnValidSubmit="RequestRegistrationNew"
+                                      FormName="NewParticipantRegistrationForm">
+                                <DataAnnotationsValidator />
+                                <ValidationSummary class="text-danger mb-2" />
+
+                                <div class="mb-2">
+                                    <label class="form-label">Name</label>
+                                    <InputText class="form-control" @bind-Value="_newParticipant.FullName" />
+                                </div>
+
+                                <div class="mb-2">
+                                    <label class="form-label">Date of Birth</label>
+                                    <InputDate class="form-control" @bind-Value="_dobTemp" />
+                                </div>
+
+                                <div class="mb-2">
+                                    <label class="form-label">Phone Number</label>
+                                    <InputText class="form-control" @bind-Value="_newParticipant.PhoneNumber" />
+                                </div>
+
+                                <div class="mb-3">
+                                    <label class="form-label">Email</label>
+                                    <InputText class="form-control" @bind-Value="_newParticipant.Email" />
+                                </div>
+
+                                <button class="btn btn-success" type="submit">
+                                    Submit Registration Request
+                                </button>
+                            </EditForm>
+                        </div>
+
+                        <hr class="my-3" />
+
+                        <!-- WITHDRAWAL -->
+                        <div class="mb-2">
+                            <h6>Want to withdraw your registration?</h6>
+                            @if (!string.IsNullOrWhiteSpace(_withdrawMessage))
+                            {
+                                <div class="alert alert-warning py-2 mt-2">
+                                    @_withdrawMessage
+                                </div>
+                            }
+
+                            <div class="row g-2 align-items-center mt-2">
+                                <div class="col-12 col-md-8">
+                                    <input class="form-control"
+                                           placeholder="Enter your registered email"
+                                           @bind="_withdrawEmail" />
+                                </div>
+                                <div class="col-12 col-md-4">
+                                    <button class="btn btn-outline-danger w-100"
+                                            type="button"
+                                            @onclick="RequestWithdrawal">
+                                        Request Withdrawal
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+}
+
+@code {
+    [Parameter] public int EventId { get; set; }
+
+    private Event? _event;
+    private int _approvedCount;
+
+    private string _search = "";
+    private List<Participant>? _searchResults;
+    private int _selectedParticipantId;
+
+    private Participant _newParticipant = new();
+    private DateTime _dobTemp = DateTime.UtcNow.AddYears(-20);
+
+    private string _registerMessage = "";
+    private string _withdrawMessage = "";
+    private string _withdrawEmail = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadEventAsync();
+        _dobTemp = new DateTime(2000, 1, 1);
+    }
+
+    private async Task LoadEventAsync()
+    {
+        _event = await EventService.GetByIdAsync(EventId);
+        _approvedCount = await EventService.GetApprovedAttendeeCountAsync(EventId);
+    }
+
+    private async Task SearchParticipants()
+    {
+        _registerMessage = "";
+        _searchResults = await ParticipantService.SearchAsync(_search);
+        _selectedParticipantId = 0;
+    }
+
+    private async Task RequestRegistrationExisting()
+    {
+        try
+        {
+            _registerMessage = "";
+            if (_selectedParticipantId <= 0)
+            {
+                _registerMessage = "Please select a participant.";
+                return;
+            }
+
+            var participant = await ParticipantService.GetByIdAsync(_selectedParticipantId);
+            if (participant is null)
+            {
+                _registerMessage = "Participant not found.";
+                return;
+            }
+
+            await RegistrationService.CreateRegistrationRequestAsync(EventId, participant);
+            _registerMessage = "Registration request submitted.";
+            await LoadEventAsync();
+        }
+        catch (Exception ex)
+        {
+            _registerMessage = ex.Message;
+        }
+    }
+
+    private async Task RequestRegistrationNew()
+    {
+        try
+        {
+            _registerMessage = "";
+            _newParticipant.DateOfBirth = DateOnly.FromDateTime(_dobTemp.Date);
+
+            var existing = await ParticipantService.FindByEmailAsync(_newParticipant.Email);
+            Participant participant = existing ?? await ParticipantService.AddAsync(_newParticipant);
+
+            await RegistrationService.CreateRegistrationRequestAsync(EventId, participant);
+
+            _registerMessage = "Registration request submitted.";
+            _newParticipant = new Participant();
+            await LoadEventAsync();
+        }
+        catch (Exception ex)
+        {
+            _registerMessage = ex.Message;
+        }
+    }
+
+    private async Task RequestWithdrawal()
+    {
+        try
+        {
+            _withdrawMessage = "";
+
+            var participant = await ParticipantService.FindByEmailAsync((_withdrawEmail ?? "").Trim());
+            if (participant is null)
+            {
+                _withdrawMessage = "Participant not found.";
+                return;
+            }
+
+            await RegistrationService.CreateWithdrawalRequestAsync(EventId, participant.Id);
+            _withdrawMessage = "Withdrawal request submitted.";
+            await LoadEventAsync();
+        }
+        catch (Exception ex)
+        {
+            _withdrawMessage = ex.Message;
+        }
+    }
+}
